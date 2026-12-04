@@ -6,7 +6,7 @@
            #:describe-repository #:repository-primary-checkout #:repository-origin
              #:checkout-admin-roots #:git-read-argv
            #:create-worktree #:recover-worktree #:discover-worktrees #:cleanup-worktree
-             #:recover-worktree-by-identity
+             #:recover-worktree-by-identity #:worktree-registered-p
            #:use-committed-baseline #:retain-worktree #:retry-cleanup
            #:artifact #:artifact-kind #:artifact-baseline #:artifact-tip
            #:artifact-content #:artifact-paths #:extract-patch #:extract-commit-range

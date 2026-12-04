@@ -111,6 +111,46 @@
           (write-text common (format nil "../..~%trailing~%"))
           (fails ownership-error (checkout-admin-roots sibling)))))))
 
+(defun test-worktree-registration ()
+  "Test that registration is independent of directory presence and query failure signals an error."
+  (let* ((root     (merge-pathnames (format nil "cl-worktree-registration-~36R/" (random (expt 2 80)))
+                                   (truename (uiop:temporary-directory))))
+         (source   (merge-pathnames "source/" root))
+         (checkout (merge-pathnames "checkout with spaces/" root))
+         (registry (merge-pathnames "registry/" root)))
+    (unwind-protect
+         (let ((manager (make-manager :runner #'test-runner :registry registry)))
+           (ensure-directories-exist source)
+           (%run manager source '("init"))
+           (%run manager source '("-c" "user.name=Worktree Tests" "-c" "user.email=tests@example.invalid"
+                                  "commit" "--allow-empty" "-m" "fixture"))
+           (%run manager source (list "worktree" "add" "--detach" (namestring checkout)))
+           (uiop:delete-directory-tree checkout :validate t)
+           (verify (not (probe-file checkout)))
+           (verify (eq t (worktree-registered-p manager source (namestring checkout))))
+           (verify (null (worktree-registered-p manager source
+                                               (namestring (merge-pathnames "unregistered/" root)))))
+           (let ((root-listing (make-manager
+                                :registry registry
+                                :runner   (lambda (argv &key directory input)
+                                            (declare (ignore directory input))
+                                            (values (if (equal (member "worktree" argv :test #'equal)
+                                                               '("worktree" "list" "--porcelain" "-z"))
+                                                        (format nil "worktree /~C~C" #\Null #\Null)
+                                                        "")
+                                                    "" 0)))))
+             (verify (and (eq t (worktree-registered-p root-listing source "/"))
+                          (null (worktree-registered-p root-listing source "")))))
+           (let ((failing (make-manager
+                           :registry registry
+                           :runner   (lambda (argv &key directory input)
+                                       (if (equal (member "worktree" argv :test #'equal)
+                                                  '("worktree" "list" "--porcelain" "-z"))
+                                           (values "" "injected listing failure" 1)
+                                           (test-runner argv :directory directory :input input))))))
+             (fails command-failure (worktree-registered-p failing source (namestring checkout)))))
+      (uiop:delete-directory-tree root :validate t :if-does-not-exist :ignore))))
+
 (defun run-tests ()
   "Exercise real temporary Git repositories, failures and durable ownership."
   (let* ((*checks* 0)
@@ -213,6 +253,7 @@
            (run-restart-tests manager root source)
            (run-creation-reservation-tests manager root source)
            (run-revision-disambiguation-tests manager source)
+           (test-worktree-registration)
            (format t "~D cl-worktree checks passed.~%" *checks*)
            t)
       (uiop:delete-directory-tree root :validate t :if-does-not-exist :ignore))))

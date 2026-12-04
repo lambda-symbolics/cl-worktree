@@ -352,6 +352,16 @@ verify its administrative identity and checkout root, or its bare identity."
         for path = (%worktree-field-path field)
         when path collect path))
 
+(defun worktree-registered-p (manager source path)
+  "Return T if PATH is registered in the Git repository at SOURCE, or NIL otherwise.
+Return NIL if PATH is empty. Otherwise compare paths literally after removing
+trailing slashes and backslashes from both paths. The checkout directory need
+not exist. Signal a WORKTREE-ERROR if the query fails."
+  (flet ((trim-separators (name) (string-right-trim '(#\/ #\\) name)))
+    (and (plusp (length path))
+         (not (null (member (trim-separators path) (%registered-paths manager source)
+                            :key #'trim-separators :test #'equal))))))
+
 (defun %owned (manager worktree owner &key absent-ok)
   "Verify registry, owner, registered path and private Git marker before mutation.
 Return :RETIRED only when both the worktree and its Git metadata are absent."
