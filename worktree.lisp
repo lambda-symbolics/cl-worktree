@@ -596,17 +596,29 @@ Untracked files are rejected: stage new deliverable files before extraction."
   "Return unmerged target paths."
   (%split-zero (%run manager target '("diff" "--name-only" "--diff-filter=U" "-z"))))
 
+(defun %integration-paths (manager target names)
+  "Resolve operation markers together, falling back for embedded newlines."
+  (let* ((prefix '("rev-parse" "--path-format=absolute"))
+         (args   (loop for name in names append (list "--git-path" name)))
+         (output (%trim (%run manager target (append prefix args))))
+         (paths  (uiop:split-string output :separator '(#\Newline))))
+    (if (= (length paths) (length names))
+        (mapcar #'%trim paths)
+        (loop for name in names
+              collect (%trim (%run manager target (append prefix (list "--git-path" name))))))))
+
 (defun %integration-ready (manager target)
   "Require clean files and no existing merge, rebase or sequencer operation."
   (%clean manager target)
-  (dolist (name '("CHERRY_PICK_HEAD" "MERGE_HEAD" "REVERT_HEAD"
-                  "rebase-merge" "rebase-apply" "sequencer"))
-    (when (probe-file (%trim (%run manager target
-                                  (list "rev-parse" "--path-format=absolute" "--git-path" name))))
-      (error 'integration-conflict
-             :operation :busy-target
-             :detail    (format nil "Existing Git operation: ~A" name)
-             :paths     (integration-conflicts manager target))))
+  (let ((names '("CHERRY_PICK_HEAD" "MERGE_HEAD" "REVERT_HEAD"
+                 "rebase-merge" "rebase-apply" "sequencer")))
+    (loop for name in names
+          for path in (%integration-paths manager target names)
+          when (probe-file path)
+            do (error 'integration-conflict
+                      :operation :busy-target
+                      :detail    (format nil "Existing Git operation: ~A" name)
+                      :paths     (integration-conflicts manager target))))
   t)
 
 (defun %check-patch (manager target patch)

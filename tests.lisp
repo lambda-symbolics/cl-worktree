@@ -59,6 +59,24 @@
                                            (declare (ignore directory arguments))
                                            (format nil "worktree ~A~Cbare~C" bare #\Null #\Null)))))))))
 
+(defun test-linked-operation-markers (manager path)
+  "Count batched queries and ensure each linked worktree marker prevents integration."
+  (let* ((queries 0)
+         (counted (make-manager
+                   :registry (manager-registry manager)
+                   :runner   (lambda (argv &key directory input)
+                               (when (member "--git-path" argv :test #'equal) (incf queries))
+                               (test-runner argv :directory directory :input input)))))
+    (verify (check-patch counted path ""))
+    (verify (= queries 1)))
+  (dolist (name '("CHERRY_PICK_HEAD" "MERGE_HEAD" "REVERT_HEAD"
+                  "rebase-merge" "rebase-apply" "sequencer"))
+    (let ((marker (%trim (%run manager path
+                               (list "rev-parse" "--path-format=absolute" "--git-path" name)))))
+      (write-text marker (format nil "~A~%" (%revision manager path "HEAD")))
+      (fails integration-conflict (check-patch manager path ""))
+      (delete-file marker))))
+
 (defun test-nested-patch-target (manager source)
   "Check and apply the entire patch even from a nested directory."
   (let* ((nested (merge-pathnames "nested/" source))
@@ -104,6 +122,7 @@
                                            :path           (merge-pathnames "child" root)
                                            :baseline base :owner "task")))
               (test-repository-description manager source (worktree-path tree) root)
+             (test-linked-operation-markers manager (worktree-path tree))
              (verify (equal base (worktree-baseline tree)))
              (verify (= 1 (length (discover-worktrees manager :owner "task"))))
              (verify (null (discover-worktrees manager :owner "other")))
