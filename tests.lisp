@@ -112,6 +112,12 @@
              (fails ownership-error
                (create-worktree manager :source source :path (worktree-path tree)
                                 :baseline base :owner "task"))
+             (%run manager source '("config" "status.showUntrackedFiles" "no"))
+             (let ((new-file (merge-pathnames "untracked"
+                                             (uiop:ensure-directory-pathname (worktree-path tree)))))
+               (write-text new-file "new work")
+               (fails dirty-workspace (extract-commit-range manager tree :owner "task"))
+               (delete-file new-file))
              (write-text (merge-pathnames "untracked" source) "dirt")
              (fails dirty-workspace
                (create-worktree manager :source source :path (merge-pathnames "dirty" root)
@@ -128,6 +134,7 @@
              (verify (probe-file (merge-pathnames "untracked" source)))
              (fails dirty-workspace (apply-patch manager source "invalid"))
              (delete-file (merge-pathnames "untracked" source))
+             (%run manager source '("config" "--unset" "status.showUntrackedFiles"))
              (let ((path (uiop:ensure-directory-pathname (worktree-path tree))))
                (write-text (merge-pathnames "file" path) (format nil "child~%"))
                (fails dirty-workspace (cleanup-worktree manager tree :owner "task"))

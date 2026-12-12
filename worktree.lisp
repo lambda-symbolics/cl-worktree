@@ -129,7 +129,7 @@ REGISTRY must be a private directory. Callers serialize operations per repositor
 
 (defun %clean (manager path)
   "Require a clean index, tracked files, and untracked files."
-  (unless (zerop (length (%run manager path '("status" "--porcelain" "-z"))))
+  (unless (zerop (length (%run manager path '("status" "--porcelain" "-z" "--untracked-files=normal"))))
     (error 'dirty-workspace :operation :clean :detail path)))
 
 (defun %revision (manager path revision)
