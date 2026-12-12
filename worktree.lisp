@@ -609,8 +609,8 @@ Untracked files are rejected: stage new deliverable files before extraction."
              :paths     (integration-conflicts manager target))))
   t)
 
-(defun check-patch (manager target patch)
-  "Check PATCH applicability without mutation; return T or signal a conflict."
+(defun %check-patch (manager target patch)
+  "Validate PATCH at the checkout root so Git cannot skip outside paths."
   (%integration-ready manager target)
   (check-type patch string)
   (unless (zerop (length patch))
@@ -621,16 +621,21 @@ Untracked files are rejected: stage new deliverable files before extraction."
         (error 'integration-conflict :operation :check-patch :detail err :paths nil))))
   t)
 
+(defun check-patch (manager target patch)
+  "Check the entire PATCH without mutation, even when TARGET is a subdirectory."
+  (%check-patch manager (%source manager target) patch))
+
 (defun apply-patch (manager target patch)
   "Apply PATCH to a clean target index and working tree after checking it."
-  (check-patch manager target patch)
-  (unless (zerop (length patch))
-    (multiple-value-bind (out err code)
-        (%run manager target '("apply" "--index" "-") :input patch :check nil)
-      (declare (ignore out))
-      (unless (zerop code)
-        (error 'integration-conflict :operation :apply-patch :detail err
-               :paths (integration-conflicts manager target)))))
+  (let ((root (%source manager target)))
+    (%check-patch manager root patch)
+    (unless (zerop (length patch))
+      (multiple-value-bind (out err code)
+          (%run manager root '("apply" "--index" "-") :input patch :check nil)
+        (declare (ignore out))
+        (unless (zerop code)
+          (error 'integration-conflict :operation :apply-patch :detail err
+                 :paths (integration-conflicts manager root))))))
   t)
 
 (defun apply-commit-range (manager target artifact)

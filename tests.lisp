@@ -59,6 +59,26 @@
                                            (declare (ignore directory arguments))
                                            (format nil "worktree ~A~Cbare~C" bare #\Null #\Null)))))))))
 
+(defun test-nested-patch-target (manager source)
+  "Check and apply the entire patch even from a nested directory."
+  (let* ((nested (merge-pathnames "nested/" source))
+         (inside (merge-pathnames "inside" nested)))
+    (ensure-directories-exist inside)
+    (write-text inside (format nil "new~%"))
+    (write-text (merge-pathnames "file" source) (format nil "changed~%"))
+    (%run manager source '("add" "file" "nested/inside"))
+    (let ((patch (%run manager source '("diff" "--cached" "--binary"))))
+      (%run manager source '("reset" "--hard" "HEAD"))
+      (ensure-directories-exist inside)
+      (let ((invalid (copy-seq patch)))
+        (replace invalid "-oops" :start1 (search "-base" patch))
+        (fails integration-conflict (check-patch manager nested invalid))
+        (fails integration-conflict (apply-patch manager nested invalid))
+        (%clean manager source))
+      (verify (apply-patch manager nested patch))
+      (verify (equal patch (%run manager source '("diff" "--cached" "--binary"))))
+      (%run manager source '("reset" "--hard" "HEAD")))))
+
 (defun run-tests ()
   "Exercise real temporary Git repositories, failures and durable ownership."
   (let* ((*checks* 0)
@@ -77,6 +97,7 @@
            (%run manager source '("config" "user.name" "Worktree Tests"))
            (%run manager source '("config" "user.email" "tests@example.invalid"))
            (commit-text manager source (format nil "base~%") :message "baseline")
+           (test-nested-patch-target manager source)
            (let* ((base   (%revision manager source "HEAD"))
                   (branch (%trim (%run manager source '("symbolic-ref" "HEAD"))))
                   (tree   (create-worktree manager :source source
