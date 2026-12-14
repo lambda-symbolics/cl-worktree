@@ -1,7 +1,7 @@
 # cl-worktree
 
 Owned, detached Git worktrees and explicit integration primitives for Common Lisp.
-ISC licensed, copyright Lambda Symbolics. Requires Git and ASDF/UIOP. The library
+COLL-Attribution licensed, copyright 2026 Lambda Symbolics OÜ. Requires Git and ASDF/UIOP. The library
 has no process runner, task authority, sandbox, or integration-order policy.
 
 ## Runner and manager
